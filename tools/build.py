@@ -16,6 +16,20 @@ FALLBACK_BASE = os.environ.get("FALLBACK_BASE", "https://gmkorea-image-library.v
 DRIVE_DL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"
 
 
+FORCE_DL_JS = """<script>(function(){
+function save(a){var u=a.href,n=decodeURIComponent(u.split("?")[0].split("/").pop()),t=a.textContent;
+a.textContent="받는 중…";a.style.pointerEvents="none";
+fetch(u).then(function(r){if(!r.ok)throw 0;return r.blob();}).then(function(b){
+var o=URL.createObjectURL(b),x=document.createElement("a");x.href=o;x.download=n;document.body.appendChild(x);x.click();x.remove();
+setTimeout(function(){URL.revokeObjectURL(o);},60000);}).catch(function(){location.href=u;})
+.then(function(){a.textContent=t;a.style.pointerEvents="";});}
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a.dl,a.dlbtn");
+if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;
+if(/^https:\\/\\/drive\\.usercontent\\.google\\.com\\//.test(a.href))return;
+e.preventDefault();save(a);});})();</script>
+"""
+
+
 def nfc(s):
     # macOS 에서 올린 한글 파일명은 자모가 분리된 NFD 일 수 있어 NFC 로 맞춰 비교한다
     return unicodedata.normalize("NFC", s).strip("/")
@@ -52,9 +66,10 @@ def main():
 
     # <a> 링크만 바꾼다(스타일시트 <link> 등은 그대로)
     page = re.sub(r'(<a\b[^>]*?\bhref=")([^"]*)"', repl, page)
-    # Drive 바로 다운로드 링크는 다른 도메인이라 download 속성이 무시되지만, 남겨 둬도 무해하다.
-    # 원본 사이트 안내용 표시(빌드 정보)
-    page = page.replace("</body>", "<!-- mirror build: drive=%d fallback=%d -->\n</body>" % (len(hit), len(miss)))
+    # Drive 주소는 Google 이 '첨부파일'로 보내 바로 저장된다.
+    # 원본 사이트로 대신 연결된 파일(PNG·JPG·SVG 등)은 브라우저가 화면에 열어 버리므로,
+    # 클릭하면 파일을 받아 원래 이름으로 저장하게 한다(원본 사이트가 CORS 를 허용함).
+    page = page.replace("</body>", FORCE_DL_JS + "<!-- mirror build: drive=%d fallback=%d -->\n</body>" % (len(hit), len(miss)))
 
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
